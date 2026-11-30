@@ -785,12 +785,51 @@
   ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("dragover");}));
   drop.addEventListener("drop",e=>addFiles(e.dataTransfer.files));
 
-  $("download").addEventListener("click",()=>{
-    if(!state.images.length||!state.pages.length)return;
-    const btn=$("download");btn.disabled=true;setStatus("Gerando arquivo em alta resolução…");
+  const downloadProgress={
+    wrap:$("downloadProgress"),bar:$("downloadProgressBar"),
+    text:$("downloadProgressText"),percent:$("downloadProgressPercent")
+  };
+  function showDownloadProgress(value,message){
+    const percent=Math.max(0,Math.min(100,Math.round(value)));
+    downloadProgress.wrap.hidden=false;
+    downloadProgress.bar.style.width=percent+"%";
+    downloadProgress.text.textContent=message;
+    downloadProgress.percent.textContent=percent+"%";
+  }
+  function hideDownloadProgress(){
+    downloadProgress.wrap.hidden=true;
+    downloadProgress.bar.style.width="0%";
+  }
+  function nextPaint(){
+    return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+  }
+  function canvasToBlob(canvas,type,quality){
+    return new Promise((resolve,reject)=>{
+      canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("Não foi possível codificar a imagem.")),type,quality);
+    });
+  }
+  function blobToDataURL(blob){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result);
+      reader.onerror=()=>reject(new Error("Não foi possível preparar a página do PDF."));
+      reader.readAsDataURL(blob);
+    });
+  }
+  function triggerBlobDownload(blob,filename){
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
+
+  $("download").addEventListener("click",async()=>{
+    if(!state.images.length||!state.pages.length||state.busy)return;
+    const btn=$("download");
+    const format=$("format").value;
+    state.busy=true;btn.disabled=true;
+    const originalPage=state.currentPage;
     try{
-      const format=$("format").value;
-      const renderPage=(page,transparent)=>{
+      const renderPageForExport=(page,transparent)=>{
         const output=document.createElement("canvas");
         if(!page.layout){
           const [pw,ph]=sheetDimensions();
@@ -802,32 +841,76 @@
         }
         return output;
       };
+
       if(format==="pdf"){
-        if(!window.jspdf?.jsPDF){setStatus("Não foi possível carregar o gerador de PDF.");btn.disabled=false;return;}
+        if(!window.jspdf?.jsPDF)throw new Error("Não foi possível carregar o gerador de PDF.");
         const {jsPDF}=window.jspdf;
         let pdf=null;
-        state.pages.forEach((page,index)=>{
+        const total=state.pages.length;
+        showDownloadProgress(2,"Preparando documento PDF...");
+        setStatus("Preparando PDF otimizado em 300 DPI...");
+        await nextPaint();
+
+        for(let index=0;index<total;index++){
+          const page=state.pages[index];
           const [pw,ph]=sheetDimensions();
           const landscape=page.layout?.orientation==="landscape";
           const w=(landscape?ph:pw)*10,h=(landscape?pw:ph)*10;
           if(!pdf)pdf=new jsPDF({orientation:landscape?"landscape":"portrait",unit:"mm",format:[w,h],compress:true});
           else pdf.addPage([w,h],landscape?"landscape":"portrait");
-          pdf.addImage(renderPage(page,false).toDataURL("image/jpeg",0.98),"JPEG",0,0,w,h,undefined,"FAST");
-        });
-        pdf.save(`paperpel-${state.paper.toLowerCase()}-${state.pages.length}-paginas.pdf`);
-        setStatus(`PDF gerado com ${state.pages.length} páginas em 300 DPI.`);
-        btn.disabled=false;return;
+
+          showDownloadProgress(5+(index/total)*78,`Renderizando página ${index+1} de ${total} em 300 DPI...`);
+          await nextPaint();
+          const output=renderPageForExport(page,false);
+
+          showDownloadProgress(5+((index+.55)/total)*78,`Comprimindo página ${index+1} em JPEG de alta qualidade...`);
+          await nextPaint();
+          const jpegBlob=await canvasToBlob(output,"image/jpeg",0.95);
+          const data=await blobToDataURL(jpegBlob);
+          pdf.addImage(data,"JPEG",0,0,w,h,undefined,"FAST");
+
+          // Libera imediatamente os pixels temporários da página já incorporada.
+          output.width=1;output.height=1;
+          showDownloadProgress(5+((index+1)/total)*78,`Página ${index+1} de ${total} processada.`);
+          await nextPaint();
+        }
+
+        showDownloadProgress(90,"Finalizando arquivo PDF...");
+        setStatus("Finalizando PDF otimizado...");
+        await nextPaint();
+        const pdfBlob=pdf.output("blob");
+        triggerBlobDownload(pdfBlob,`paperpel-${state.paper.toLowerCase()}-${total}-paginas.pdf`);
+        showDownloadProgress(100,"PDF pronto para baixar!");
+        setStatus(`PDF otimizado • JPEG 95% • ${total} página(s) • 300 DPI.`);
+        await nextPaint();
+      }else{
+        // PNG/JPG continuam exportando somente a página atualmente selecionada.
+        showDownloadProgress(5,"Preparando página para exportação...");
+        await nextPaint();
+        const page=state.pages[originalPage];
+        const output=renderPageForExport(page,format==="png");
+        showDownloadProgress(55,"Renderizando imagem em 300 DPI...");
+        await nextPaint();
+        const mime=format==="png"?"image/png":"image/jpeg";
+        const blob=await canvasToBlob(output,mime,format==="jpeg"?0.98:undefined);
+        output.width=1;output.height=1;
+        showDownloadProgress(92,"Preparando arquivo para baixar...");
+        await nextPaint();
+        const extension=format==="png"?"png":"jpg";
+        triggerBlobDownload(blob,`paperpel-${state.paper.toLowerCase()}-pagina-${originalPage+1}-300dpi.${extension}`);
+        showDownloadProgress(100,`${format.toUpperCase()} pronto para baixar!`);
+        setStatus(`Página ${originalPage+1} exportada em ${format.toUpperCase()} • 300 DPI.`);
       }
-      // PNG/JPG continuam exportando a página que está sendo visualizada.
-      const output=renderPage(state.pages[state.currentPage],format==="png");
-      output.toBlob(blob=>{
-        if(!blob){setStatus("Não foi possível gerar o arquivo.");btn.disabled=false;return;}
-        const a=document.createElement("a"),url=URL.createObjectURL(blob);
-        a.href=url;a.download=`paperpel-${state.paper.toLowerCase()}-pagina-${state.currentPage+1}-300dpi.${format==="png"?"png":"jpg"}`;
-        document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-        setStatus(`Página ${state.currentPage+1} exportada em ${format.toUpperCase()}.`);btn.disabled=false;
-      },format==="png"?"image/png":"image/jpeg",format==="jpeg"?0.98:undefined);
-    }catch(err){console.error(err);setStatus("Não foi possível gerar o arquivo.",true);btn.disabled=false;}
+    }catch(err){
+      console.error(err);
+      setStatus(err.message||"Não foi possível gerar o arquivo.",true);
+      showDownloadProgress(100,"Falha na exportação.");
+    }finally{
+      state.busy=false;
+      btn.disabled=state.pages.some(p=>p.oversized)||!state.images.length;
+      await nextPaint();
+      setTimeout(hideDownloadProgress,2200);
+    }
   });
 
   $("paperInfo").textContent="A4 • Paisagem";

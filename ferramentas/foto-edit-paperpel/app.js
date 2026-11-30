@@ -200,6 +200,14 @@
    endDownload('Download iniciado!');
   }catch(error){console.error(error);setStatus('Não foi possível gerar o PNG. Tente novamente ou reduza a quantidade de imagens.');failDownload('Falha ao gerar o PNG.');}
  }
+ function blobToDataURL(blob){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=()=>reject(new Error('Falha ao preparar a imagem para o PDF.'));
+   reader.readAsDataURL(blob);
+  });
+ }
  async function downloadPdf(){
   if(!state.pages.length)return;
   if(!window.jspdf?.jsPDF){setStatus('Não foi possível carregar o gerador de PDF. Verifique sua conexão e tente novamente.');return}
@@ -209,16 +217,22 @@
    showDownloadProgress(5,'Preparando documento PDF...');await nextPaint();
    const pdf=new jsPDF({orientation:plan.pw>plan.ph?'landscape':'portrait',unit:'mm',format:[plan.pw*10,plan.ph*10],compress:true});
    for(let i=0;i<plan.pages.length;i++){
-    const pagePercent=10+((i/plan.pages.length)*72);
-    showDownloadProgress(pagePercent,`Montando página ${i+1} de ${plan.pages.length}...`);await nextPaint();
+    const pagePercent=8+((i/plan.pages.length)*78);
+    showDownloadProgress(pagePercent,`Renderizando página ${i+1} de ${plan.pages.length} em 300 DPI...`);await nextPaint();
     if(i)pdf.addPage([plan.pw*10,plan.ph*10],plan.pw>plan.ph?'landscape':'portrait');
-    const c=document.createElement('canvas');renderPage(c,i,true);
-    showDownloadProgress(10+(((i+.75)/plan.pages.length)*72),`Codificando página ${i+1} de ${plan.pages.length}...`);await nextPaint();
-    const data=c.toDataURL('image/png');pdf.addImage(data,'PNG',0,0,plan.pw*10,plan.ph*10,undefined,'SLOW');
+    const c=document.createElement('canvas');
+    renderPage(c,i,true);
+    showDownloadProgress(8+(((i+.55)/plan.pages.length)*78),`Comprimindo página ${i+1} em JPEG de alta qualidade...`);await nextPaint();
+    const jpegBlob=await new Promise((resolve,reject)=>{
+     c.toBlob(blob=>blob?resolve(blob):reject(new Error('Falha ao comprimir a página do PDF.')),'image/jpeg',0.95);
+    });
+    const data=await blobToDataURL(jpegBlob);
+    pdf.addImage(data,'JPEG',0,0,plan.pw*10,plan.ph*10,undefined,'FAST');
+    c.width=1;c.height=1;
    }
-   showDownloadProgress(92,'Finalizando arquivo PDF...');await nextPaint();
+   showDownloadProgress(92,'Finalizando PDF otimizado...');await nextPaint();
    pdf.save(`paperpel-foto-edit-${state.kind}.pdf`);
-   setStatus(`PDF gerado sem compressão JPEG • ${plan.pages.length} página(s) • 300 DPI.`);
+   setStatus(`PDF otimizado • JPEG 95% • ${plan.pages.length} página(s) • 300 DPI.`);
    endDownload('Download iniciado!');
   }catch(error){console.error(error);setStatus('Não foi possível gerar o PDF. Tente exportar em PNG ou reduzir a quantidade de páginas.');failDownload('Falha ao gerar o PDF.');}
  }

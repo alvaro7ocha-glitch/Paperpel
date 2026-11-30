@@ -63,6 +63,41 @@
     sheetStage.scrollTop += anchorY * (ratio - 1);
   }, { passive: false });
 
+  // Botão do meio do mouse: arrastar para movimentar a área de pré-visualização.
+  let isPanningPreview = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let panStartScrollLeft = 0;
+  let panStartScrollTop = 0;
+
+  sheetStage.addEventListener("mousedown", event => {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    isPanningPreview = true;
+    panStartX = event.clientX;
+    panStartY = event.clientY;
+    panStartScrollLeft = sheetStage.scrollLeft;
+    panStartScrollTop = sheetStage.scrollTop;
+    sheetStage.classList.add("is-panning");
+  });
+
+  document.addEventListener("mousemove", event => {
+    if (!isPanningPreview) return;
+    event.preventDefault();
+    sheetStage.scrollLeft = panStartScrollLeft - (event.clientX - panStartX);
+    sheetStage.scrollTop = panStartScrollTop - (event.clientY - panStartY);
+  });
+
+  document.addEventListener("mouseup", event => {
+    if (!isPanningPreview || event.button !== 1) return;
+    isPanningPreview = false;
+    sheetStage.classList.remove("is-panning");
+  });
+
+  sheetStage.addEventListener("auxclick", event => {
+    if (event.button === 1) event.preventDefault();
+  });
+
   function schedulePreview() {
     if (schedulePreview.pending) return;
     schedulePreview.pending = true;

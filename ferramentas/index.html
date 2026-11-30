@@ -40,6 +40,13 @@
     }
   </style>
 
+
+<style>
+.sheet-stage { cursor: grab; }
+.sheet-stage.is-panning,
+.sheet-stage.is-panning * { cursor: grabbing !important; user-select: none !important; }
+</style>
+
 </head>
 <body>
   <header class="topbar">
@@ -143,6 +150,6 @@
     });
   })();
 </script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

@@ -5,6 +5,23 @@
 <title>Foto Edit | Paperpel Gráfica</title>
 <link rel="stylesheet" href="styles.css?v=8">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+/* Ajustes pontuais: painel de controles fixo e progresso de exportação. */
+.workspace { align-items: start; }
+.workspace > .panel {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.download-progress { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.07); }
+.download-progress[hidden] { display: none !important; }
+.download-progress-head { display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; font-size:12px; color:inherit; }
+.download-progress-track { width:100%; height:8px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.16); }
+.download-progress-bar { width:0%; height:100%; border-radius:inherit; background:#6b7cff; transition:width .18s ease; }
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -41,6 +58,10 @@
   </section>
   <select id="paperMode" class="hidden" aria-hidden="true"></select>
   <div class="actions"><button id="downloadPng" class="secondary">BAIXAR PNG</button><button id="downloadPdf" class="primary">BAIXAR PDF</button></div>
+  <div id="downloadProgress" class="download-progress" role="progressbar" aria-label="Progresso do download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+   <div class="download-progress-head"><span id="downloadProgressLabel">Preparando arquivo...</span><strong id="downloadProgressValue">0%</strong></div>
+   <div class="download-progress-track"><div id="downloadProgressBar" class="download-progress-bar"></div></div>
+  </div>
   <p id="status" class="status hidden"> </p>
   <div class="rules hidden" id="rules"></div>
  </aside>

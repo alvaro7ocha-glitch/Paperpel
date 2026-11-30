@@ -159,8 +159,69 @@
  function crc32(bytes){let crc=0xffffffff;for(let i=0;i<bytes.length;i++){crc^=bytes[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
  async function pngWithDpi(blob,dpi=DPI){const input=new Uint8Array(await blob.arrayBuffer());if(input.length<33)return blob;const ppm=Math.round(dpi/0.0254),chunk=new Uint8Array(21),view=new DataView(chunk.buffer);view.setUint32(0,9);chunk.set([112,72,89,115],4);view.setUint32(8,ppm);view.setUint32(12,ppm);chunk[16]=1;view.setUint32(17,crc32(chunk.subarray(4,17)));const output=new Uint8Array(input.length+chunk.length);output.set(input.subarray(0,33),0);output.set(chunk,33);output.set(input.subarray(33),54);return new Blob([output],{type:'image/png'});}
  function saveBlob(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
- async function downloadPng(){if(!state.pages.length)return;try{const c=document.createElement('canvas');renderPage(c,state.page,true);const raw=await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error('Falha ao gerar PNG.')),'image/png'));const blob=await pngWithDpi(raw,DPI);saveBlob(blob,`paperpel-foto-edit-${state.kind}-pagina-${state.page+1}.png`);setStatus(`PNG sem perdas • ${c.width} × ${c.height} pixels • 300 DPI.`);}catch(error){console.error(error);setStatus('Não foi possível gerar o PNG. Tente novamente ou reduza a quantidade de imagens.');}}
- async function downloadPdf(){if(!state.pages.length)return;if(!window.jspdf?.jsPDF){setStatus('Não foi possível carregar o gerador de PDF. Verifique sua conexão e tente novamente.');return}try{const plan=pagePlan(),{jsPDF}=window.jspdf;const pdf=new jsPDF({orientation:plan.pw>plan.ph?'landscape':'portrait',unit:'mm',format:[plan.pw*10,plan.ph*10],compress:true});for(let i=0;i<plan.pages.length;i++){if(i)pdf.addPage([plan.pw*10,plan.ph*10],plan.pw>plan.ph?'landscape':'portrait');const c=document.createElement('canvas');renderPage(c,i,true);const data=c.toDataURL('image/png');pdf.addImage(data,'PNG',0,0,plan.pw*10,plan.ph*10,undefined,'SLOW');}pdf.save(`paperpel-foto-edit-${state.kind}.pdf`);setStatus(`PDF gerado sem compressão JPEG • ${plan.pages.length} página(s) • 300 DPI.`);}catch(error){console.error(error);setStatus('Não foi possível gerar o PDF. Tente exportar em PNG ou reduzir a quantidade de páginas.');}}
+ const downloadButtons=[$('downloadPng'),$('downloadPdf')];
+ let progressHideTimer=null;
+ const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+ function showDownloadProgress(percent,label){
+  const wrap=$('downloadProgress'),bar=$('downloadProgressBar');
+  const value=Math.max(0,Math.min(100,Math.round(percent)));
+  wrap.hidden=false;wrap.setAttribute('aria-valuenow',String(value));
+  bar.style.width=value+'%';$('downloadProgressValue').textContent=value+'%';
+  $('downloadProgressLabel').textContent=label;
+ }
+ function beginDownload(){
+  if(progressHideTimer)clearTimeout(progressHideTimer);
+  downloadButtons.forEach(button=>button.disabled=true);
+  showDownloadProgress(2,'Preparando exportação...');
+ }
+ function endDownload(label){
+  showDownloadProgress(100,label);
+  downloadButtons.forEach(button=>button.disabled=false);
+  progressHideTimer=setTimeout(()=>{$('downloadProgress').hidden=true;},2600);
+ }
+ function failDownload(label){
+  showDownloadProgress(100,label);
+  downloadButtons.forEach(button=>button.disabled=false);
+ }
+ async function downloadPng(){
+  if(!state.pages.length)return;
+  beginDownload();
+  try{
+   const c=document.createElement('canvas');
+   showDownloadProgress(12,'Renderizando imagem em 300 DPI...');await nextPaint();
+   renderPage(c,state.page,true);
+   showDownloadProgress(58,'Codificando PNG sem perdas...');await nextPaint();
+   const raw=await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error('Falha ao gerar PNG.')),'image/png'));
+   showDownloadProgress(82,'Gravando resolução de 300 DPI...');await nextPaint();
+   const blob=await pngWithDpi(raw,DPI);
+   showDownloadProgress(95,'Preparando arquivo para baixar...');await nextPaint();
+   saveBlob(blob,`paperpel-foto-edit-${state.kind}-pagina-${state.page+1}.png`);
+   setStatus(`PNG sem perdas • ${c.width} × ${c.height} pixels • 300 DPI.`);
+   endDownload('Download iniciado!');
+  }catch(error){console.error(error);setStatus('Não foi possível gerar o PNG. Tente novamente ou reduza a quantidade de imagens.');failDownload('Falha ao gerar o PNG.');}
+ }
+ async function downloadPdf(){
+  if(!state.pages.length)return;
+  if(!window.jspdf?.jsPDF){setStatus('Não foi possível carregar o gerador de PDF. Verifique sua conexão e tente novamente.');return}
+  beginDownload();
+  try{
+   const plan=pagePlan(),{jsPDF}=window.jspdf;
+   showDownloadProgress(5,'Preparando documento PDF...');await nextPaint();
+   const pdf=new jsPDF({orientation:plan.pw>plan.ph?'landscape':'portrait',unit:'mm',format:[plan.pw*10,plan.ph*10],compress:true});
+   for(let i=0;i<plan.pages.length;i++){
+    const pagePercent=10+((i/plan.pages.length)*72);
+    showDownloadProgress(pagePercent,`Montando página ${i+1} de ${plan.pages.length}...`);await nextPaint();
+    if(i)pdf.addPage([plan.pw*10,plan.ph*10],plan.pw>plan.ph?'landscape':'portrait');
+    const c=document.createElement('canvas');renderPage(c,i,true);
+    showDownloadProgress(10+(((i+.75)/plan.pages.length)*72),`Codificando página ${i+1} de ${plan.pages.length}...`);await nextPaint();
+    const data=c.toDataURL('image/png');pdf.addImage(data,'PNG',0,0,plan.pw*10,plan.ph*10,undefined,'SLOW');
+   }
+   showDownloadProgress(92,'Finalizando arquivo PDF...');await nextPaint();
+   pdf.save(`paperpel-foto-edit-${state.kind}.pdf`);
+   setStatus(`PDF gerado sem compressão JPEG • ${plan.pages.length} página(s) • 300 DPI.`);
+   endDownload('Download iniciado!');
+  }catch(error){console.error(error);setStatus('Não foi possível gerar o PDF. Tente exportar em PNG ou reduzir a quantidade de páginas.');failDownload('Falha ao gerar o PDF.');}
+ }
  document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{state.kind=b.dataset.kind;state.manualBack=false;$('manualBack').checked=false;state.page=0;update()}));$('fileInput').addEventListener('change',e=>{loadFiles(e.target.files);e.target.value=''});$('paperMode').addEventListener('change',()=>{state.paper=$('paperMode').value;state.page=0;update()});$('autoColor').addEventListener('change',update);$('showPhotoGuide').addEventListener('change',()=>{state.showPhotoGuide=$('showPhotoGuide').checked;updatePreviewOnly()});$('colorBorder').addEventListener('change',update);$('circleSize').addEventListener('change',()=>{const value=Math.max(1,Math.min(30,Number($('circleSize').value)|| (state.natal?6.3:5)));if(state.natal)state.natalDiameter=value;else state.circleSize=value;state.page=0;update()});$('christmasBall').addEventListener('change',()=>{state.natal=$('christmasBall').checked;state.manualBack=false;state.page=0;update()});$('manualBack').addEventListener('change',()=>{state.manualBack=$('manualBack').checked;if(state.manualBack){state.items.forEach(item=>{item.backZoom=item.zoom??1;item.backPanX=item.panX??0;item.backPanY=item.panY??0;item.backRotation=item.rotation??0;item.backFit=!!item.fit;});const backPage=state.pages.findIndex(p=>p.side==='back');if(backPage>=0)state.page=backPage;}else{state.items.forEach(item=>{delete item.backZoom;delete item.backPanX;delete item.backPanY;delete item.backRotation;delete item.backFit;});if(state.pages[state.page]?.side==='back')state.page=Math.max(0,state.page-1);}update()});$('prevPage').addEventListener('click',()=>{state.page=Math.max(0,state.page-1);renderPage(preview,state.page,false);updateNav()});$('nextPage').addEventListener('click',()=>{state.page=Math.min(state.pages.length-1,state.page+1);renderPage(preview,state.page,false);updateNav()});function updateNav(){$('pageLabel').textContent=`Página ${state.pages.length?state.page+1:0} / ${state.pages.length}`;$('prevPage').disabled=state.page<=0;$('nextPage').disabled=state.page>=state.pages.length-1}$('downloadPng').addEventListener('click',downloadPng);$('downloadPdf').addEventListener('click',downloadPdf);
  function syncSelectedZoomDisplay(){
   const row=$('fileList').children[state.selectedIndex];

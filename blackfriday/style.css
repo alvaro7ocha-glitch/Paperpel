@@ -163,3 +163,27 @@ footer{background:#11141a;padding:30px 20px 24px}
 .countdown-deadline{margin-top:7px;padding:7px 8px;background:#202833;border:1px solid #293443;border-radius:3px;color:#ffd400;font-size:12px;font-weight:800;letter-spacing:.015em}
 .welcome-card{width:100%}
 @media(max-width:520px){.welcome-entry{gap:18px}.welcome-countdown p{font-size:12px}.countdown-unit{min-height:40px}.countdown-unit strong{font-size:16px}.countdown-deadline{font-size:11px}}
+
+
+/* Estado temporário: promoções suspensas, mantendo a página original preservada. */
+.suspension-card h1{
+  margin:8px 0 18px;
+  color:#fff;
+  font-size:clamp(23px,5vw,30px);
+  line-height:1.2;
+  font-weight:900;
+}
+.suspension-card p{
+  margin:12px 0 0;
+  color:#c7d0dc;
+  font-size:13px;
+  line-height:1.7;
+}
+.suspension-kicker{
+  display:block;
+  color:#13a8ed;
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.2em;
+}
+.suspension-card .welcome-logo{margin-bottom:20px}

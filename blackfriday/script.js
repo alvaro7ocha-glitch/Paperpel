@@ -129,28 +129,6 @@ function launchConfetti() {
 document.getElementById('year').textContent = new Date().getFullYear();
 renderCart();
 
-// Contagem regressiva até 30/11/2026 às 23:59:59 no horário local.
-const promoDeadline = new Date(2026, 10, 30, 23, 59, 59).getTime();
-const countdownNodes = {
-  days: document.getElementById('countdown-days'),
-  hours: document.getElementById('countdown-hours'),
-  minutes: document.getElementById('countdown-minutes'),
-  seconds: document.getElementById('countdown-seconds')
-};
-function updatePromoCountdown() {
-  const remaining = Math.max(0, promoDeadline - Date.now());
-  const days = Math.floor(remaining / 86400000);
-  const hours = Math.floor((remaining % 86400000) / 3600000);
-  const minutes = Math.floor((remaining % 3600000) / 60000);
-  const seconds = Math.floor((remaining % 60000) / 1000);
-  countdownNodes.days.textContent = String(days).padStart(2, '0');
-  countdownNodes.hours.textContent = String(hours).padStart(2, '0');
-  countdownNodes.minutes.textContent = String(minutes).padStart(2, '0');
-  countdownNodes.seconds.textContent = String(seconds).padStart(2, '0');
-}
-updatePromoCountdown();
-setInterval(updatePromoCountdown, 1000);
-
 // O mesmo efeito sonoro acompanha todos os botões, inclusive os criados dinamicamente.
 const uiButtonSound = new Audio('assets/verOfertas.mp3');
 uiButtonSound.preload = 'auto';
@@ -172,8 +150,6 @@ nameInput.addEventListener('input', () => {
 });
 revealButton.addEventListener('click', () => {
   if (nameInput.value.trim().length < 2) return;
-  document.getElementById('welcome-gate').hidden = true;
-  document.getElementById('site-content').hidden = false;
-  launchConfetti();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  document.getElementById('name-entry-card').hidden = true;
+  document.getElementById('suspended-message').hidden = false;
 });

@@ -12,24 +12,22 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <section id="welcome-gate" class="welcome-gate" aria-label="Boas-vindas">
+  <section id="welcome-gate" class="welcome-gate" aria-label="Black Friday Paperpel">
     <div class="welcome-entry">
-      <div class="welcome-countdown" aria-label="Contagem regressiva até o fim da promoção">
-        <p>Suas ofertas especiais têm prazo para acabar.</p>
-        <div class="countdown-units">
-          <div class="countdown-unit"><strong id="countdown-days">--</strong><span>DIAS</span></div>
-          <div class="countdown-unit"><strong id="countdown-hours">--</strong><span>HORAS</span></div>
-          <div class="countdown-unit"><strong id="countdown-minutes">--</strong><span>MIN</span></div>
-          <div class="countdown-unit"><strong id="countdown-seconds">--</strong><span>SEG</span></div>
-        </div>
-        <div class="countdown-deadline">ENCERRA EM 30 DE NOVEMBRO</div>
+      <div class="welcome-card" id="name-entry-card">
+        <img src="assets/titulo-black-friday.png" alt="Black Friday Paperpel Gráfica" class="welcome-logo">
+        <label for="customer-name">Digite seu nome para continuar</label>
+        <input id="customer-name" type="text" maxlength="60" autocomplete="name" placeholder="Seu nome" required>
+        <button id="reveal-offers" type="button" disabled>CONTINUAR <span aria-hidden="true">→</span></button>
+        <p>Obrigado pelo interesse nas ofertas da Paperpel!</p>
       </div>
-      <div class="welcome-card">
-      <img src="assets/titulo-black-friday.png" alt="Black Friday Paperpel Gráfica" class="welcome-logo">
-      <label for="customer-name">Digite seu nome para entrar</label>
-      <input id="customer-name" type="text" maxlength="60" autocomplete="name" placeholder="Seu nome" required>
-      <button id="reveal-offers" type="button" disabled>VER OFERTAS <span aria-hidden="true">→</span></button>
-      <p>Prepare-se para aproveitar nossas ofertas especiais!</p>
+      <div class="welcome-card suspension-card" id="suspended-message" hidden role="status" aria-live="polite">
+        <img src="assets/titulo-black-friday.png" alt="Black Friday Paperpel Gráfica" class="welcome-logo">
+        <span class="suspension-kicker">PAPERPEL GRÁFICA</span>
+        <h1>Promoções temporariamente suspensas</h1>
+        <p>Agradecemos pelo interesse nas ofertas da Black Friday da Paperpel!</p>
+        <p>No momento, nossas promoções estão encerradas. ❤️</p>
+        <p>Continue acompanhando a Paperpel para não perder as próximas novidades!</p>
       </div>
     </div>
   </section>

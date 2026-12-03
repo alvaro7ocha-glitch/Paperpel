@@ -809,6 +809,9 @@
           const pdfjs=await ensurePdfJs();
           setStatus(`Lendo PDF: ${file.name}...`);
           const bytes=await file.arrayBuffer();
+          // PDF.js transfere o ArrayBuffer recebido para o worker e pode destacá-lo.
+          // Mantemos uma cópia independente para a exportação posterior com PDF-Lib.
+          const originalPdfBytes=bytes.slice(0);
           const loadingTask=pdfjs.getDocument({
             data:new Uint8Array(bytes),
             isEvalSupported:false
@@ -836,7 +839,7 @@
             const pageFile={name:`${file.name} • página ${pageNo}`,type:"application/pdf"};
             state.images.push({
               file:pageFile,sourceFile:file,url:image.src,image,
-              pdfBytes:bytes.slice(0),pdfPageIndex:pageNo-1,
+              pdfBytes:originalPdfBytes,pdfPageIndex:pageNo-1,
               pdfPageWidth:pdfPage.view[2]-pdfPage.view[0],
               pdfPageHeight:pdfPage.view[3]-pdfPage.view[1],
               customW:0,customH:0,group,

@@ -648,8 +648,10 @@
     const orient=layout.orientation==="portrait"?"Retrato":"Paisagem";
     $("paperInfo").textContent=`${state.paper} • ${orient}`;
     $("sizeInfo").textContent=`${page.items.length} unidades • Página ${state.currentPage+1} de ${state.pages.length}`;
-    $("download").disabled=state.pages.some(p=>p.oversized);
-    setStatus(page.oversized?"Uma imagem não cabe na folha com as dimensões escolhidas.":`${state.pages.length} página(s) • ${state.images.length*copiesCount()} imagens ao todo`,page.oversized);
+    // Conteúdo fora da folha será recortado pelos limites da página na exportação.
+    // Não bloqueamos o download: o usuário decide se o enquadramento está aceitável.
+    $("download").disabled=!state.images.length;
+    setStatus(page.oversized?"Atenção: parte do conteúdo ultrapassa a folha e será cortada na exportação. Você ainda pode baixar.":`${state.pages.length} página(s) • ${state.images.length*copiesCount()} imagens ao todo`,page.oversized);
   }
 
   function renderFileList(){
@@ -821,7 +823,13 @@
           for(let pageNo=1;pageNo<=pdfDoc.numPages;pageNo++){
             setStatus(`Importando PDF: página ${pageNo} de ${pdfDoc.numPages}...`);
             const pdfPage=await pdfDoc.getPage(pageNo);
-            const viewport=pdfPage.getViewport({scale:2});
+            // Renderiza a prévia em alta resolução (até 300 DPI), limitando
+            // páginas excepcionalmente grandes para evitar estouro de memória.
+            const baseViewport=pdfPage.getViewport({scale:1});
+            const targetScale=300/72;
+            const maxPixels=16000000;
+            const safeScale=Math.min(targetScale,Math.sqrt(maxPixels/Math.max(1,baseViewport.width*baseViewport.height)));
+            const viewport=pdfPage.getViewport({scale:safeScale});
             const pageCanvas=document.createElement("canvas");
             pageCanvas.width=Math.max(1,Math.ceil(viewport.width));
             pageCanvas.height=Math.max(1,Math.ceil(viewport.height));
@@ -1098,7 +1106,7 @@
       showDownloadProgress(100,"Falha na exportação.");
     }finally{
       state.busy=false;
-      btn.disabled=state.pages.some(p=>p.oversized)||!state.images.length;
+      btn.disabled=!state.images.length;
       await nextPaint();
       setTimeout(hideDownloadProgress,2200);
     }

@@ -762,41 +762,99 @@
   }
 
   async function addFiles(files){
-    const valid=[...files].filter(f=>/^image\/(png|jpeg)$/.test(f.type)||f.type==="application/pdf"||/\.pdf$/i.test(f.name));
-    if(!valid.length){setStatus("Selecione arquivos PNG, JPEG ou PDF.");return;}
+    const selected=[...files].filter(file=>{
+      const name=(file.name||"").toLowerCase();
+      const type=(file.type||"").toLowerCase();
+      return type==="image/png"||type==="image/jpeg"||type==="application/pdf"||/\.(png|jpe?g|pdf)$/.test(name);
+    });
+    if(!selected.length){setStatus("Selecione arquivos PNG, JPG ou PDF.",true);return;}
+    if(!window.pdfjsLib){
+      setStatus("O leitor de PDF não carregou. Atualize a página e tente novamente.",true);
+      console.error("PDF.js indisponível: window.pdfjsLib não foi definido.");
+      return;
+    }
     const group=state.nextGroup;
     if(group>9){setStatus("Limite de 9 grupos atingido. Remova as imagens de um grupo antes de adicionar outro.",true);return;}
     let added=0;
-    for(const file of valid){
+    for(const file of selected){
+      const name=(file.name||"").toLowerCase();
+      const type=(file.type||"").toLowerCase();
+      const isPdf=type==="application/pdf"||/\.pdf$/.test(name);
       const url=URL.createObjectURL(file);
       try{
-        if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
-          if(!window.pdfjsLib) throw new Error("O leitor de PDF não foi carregado.");
+        if(isPdf){
+          setStatus(`Lendo PDF: ${file.name}...`);
           const bytes=await file.arrayBuffer();
-          const pdfDoc=await window.pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+          // Desativa o worker externo: evita falhas de CORS/caminho do worker
+          // em sites estáticos, como o GitHub Pages.
+          const loadingTask=window.pdfjsLib.getDocument({
+            data:new Uint8Array(bytes),
+            disableWorker:true,
+            isEvalSupported:false
+          });
+          const pdfDoc=await loadingTask.promise;
+          if(!pdfDoc.numPages) throw new Error("O arquivo PDF não contém páginas.");
           for(let pageNo=1;pageNo<=pdfDoc.numPages;pageNo++){
+            setStatus(`Importando PDF: página ${pageNo} de ${pdfDoc.numPages}...`);
             const pdfPage=await pdfDoc.getPage(pageNo);
-            const viewport=pdfPage.getViewport({scale:1.5});
+            const viewport=pdfPage.getViewport({scale:2});
             const pageCanvas=document.createElement("canvas");
-            pageCanvas.width=Math.ceil(viewport.width);pageCanvas.height=Math.ceil(viewport.height);
-            await pdfPage.render({canvasContext:pageCanvas.getContext("2d"),viewport}).promise;
+            pageCanvas.width=Math.max(1,Math.ceil(viewport.width));
+            pageCanvas.height=Math.max(1,Math.ceil(viewport.height));
+            const pageContext=pageCanvas.getContext("2d",{alpha:false});
+            if(!pageContext) throw new Error("Não foi possível criar a pré-visualização da página.");
+            pageContext.fillStyle="#ffffff";
+            pageContext.fillRect(0,0,pageCanvas.width,pageCanvas.height);
+            await pdfPage.render({canvasContext:pageContext,viewport}).promise;
             const image=new Image();
             image.src=pageCanvas.toDataURL("image/png");
-            await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;});
+            await new Promise((resolve,reject)=>{
+              image.onload=resolve;
+              image.onerror=()=>reject(new Error(`Falha ao preparar a página ${pageNo} do PDF.`));
+            });
             const pageFile={name:`${file.name} • página ${pageNo}`,type:"application/pdf"};
-            state.images.push({file:pageFile,sourceFile:file,url:image.src,image,pdfBytes:bytes.slice(0),pdfPageIndex:pageNo-1,pdfPageWidth:pdfPage.view[2]-pdfPage.view[0],pdfPageHeight:pdfPage.view[3]-pdfPage.view[1],customW:0,customH:0,group,manualPage:state.pages[state.currentPage]?.manual??0,rotation:0,zoom:1,panX:0,panY:0});
-            if(!selectedItem) selectedItem=state.images[state.images.length-1];added++;
+            state.images.push({
+              file:pageFile,sourceFile:file,url:image.src,image,
+              pdfBytes:bytes.slice(0),pdfPageIndex:pageNo-1,
+              pdfPageWidth:pdfPage.view[2]-pdfPage.view[0],
+              pdfPageHeight:pdfPage.view[3]-pdfPage.view[1],
+              customW:0,customH:0,group,
+              manualPage:state.pages[state.currentPage]?.manual??0,
+              rotation:0,zoom:1,panX:0,panY:0
+            });
+            if(!selectedItem) selectedItem=state.images[state.images.length-1];
+            added++;
+            pageCanvas.width=1;pageCanvas.height=1;
           }
+          try{await pdfDoc.destroy();}catch(_e){}
           URL.revokeObjectURL(url);
         }else{
           const image=new Image();
-          await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});
-          state.images.push({file,url,image,customW:0,customH:0,group,manualPage:state.pages[state.currentPage]?.manual??0,rotation:0,zoom:1,panX:0,panY:0}); if(!selectedItem) selectedItem=state.images[state.images.length-1]; added++;
+          await new Promise((resolve,reject)=>{
+            image.onload=resolve;
+            image.onerror=()=>reject(new Error("Formato de imagem inválido ou arquivo corrompido."));
+            image.src=url;
+          });
+          state.images.push({file,url,image,customW:0,customH:0,group,manualPage:state.pages[state.currentPage]?.manual??0,rotation:0,zoom:1,panX:0,panY:0});
+          if(!selectedItem) selectedItem=state.images[state.images.length-1];
+          added++;
         }
-      }catch(e){URL.revokeObjectURL(url);console.error(e);setStatus(`Não foi possível abrir ${file.name}: ${e.message||"arquivo inválido"}`,true);}
+      }catch(e){
+        URL.revokeObjectURL(url);
+        console.error(`Erro ao importar ${file.name}:`,e);
+        const detail=e?.message||e?.name||"arquivo inválido ou protegido";
+        setStatus(`Não foi possível importar ${file.name}: ${detail}`,true);
+      }
     }
-    if(added) state.nextGroup=Math.min(10,group+1);
-    renderGroupHeights();updatePreview();
+    if(added){
+      state.nextGroup=Math.min(10,group+1);
+      renderGroupHeights();
+      updatePreview();
+      setStatus(`${added} ${added===1?"página/item importado":"páginas/itens importados"} com sucesso.`);
+    }else{
+      renderGroupHeights();
+      updatePreview();
+    }
   }
 
   function renderGroupHeights(){

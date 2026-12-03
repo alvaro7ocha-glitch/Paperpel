@@ -1,5 +1,32 @@
 (() => {
   const $ = id => document.getElementById(id);
+
+  async function ensurePdfJs(){
+    if(!window.pdfjsLib){
+      const sources=[
+        "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+      ];
+      let loaded=false;
+      for(const src of sources){
+        try{
+          await new Promise((resolve,reject)=>{
+            const script=document.createElement("script");
+            script.src=src;
+            script.onload=resolve;
+            script.onerror=()=>{script.remove();reject(new Error("Falha ao carregar a biblioteca PDF."));};
+            document.head.appendChild(script);
+          });
+          if(window.pdfjsLib){loaded=true;break;}
+        }catch(_error){}
+      }
+      if(!loaded) throw new Error("Não foi possível carregar o leitor de PDF. Verifique sua conexão e tente novamente.");
+    }
+    // Use o worker da mesma versão do PDF.js. O worker é necessário para a leitura
+    // confiável de PDFs em navegadores modernos e no GitHub Pages.
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    return window.pdfjsLib;
+  }
   const paperSizes = { A4:[21,29.7], A3:[29.7,42], SRA3:[32,45], "10x15":[10,15] };
   let pageItemsOverride=null;
   let pageCopiesOverride=null;
@@ -768,11 +795,6 @@
       return type==="image/png"||type==="image/jpeg"||type==="application/pdf"||/\.(png|jpe?g|pdf)$/.test(name);
     });
     if(!selected.length){setStatus("Selecione arquivos PNG, JPG ou PDF.",true);return;}
-    if(!window.pdfjsLib){
-      setStatus("O leitor de PDF não carregou. Atualize a página e tente novamente.",true);
-      console.error("PDF.js indisponível: window.pdfjsLib não foi definido.");
-      return;
-    }
     const group=state.nextGroup;
     if(group>9){setStatus("Limite de 9 grupos atingido. Remova as imagens de um grupo antes de adicionar outro.",true);return;}
     let added=0;
@@ -783,13 +805,12 @@
       const url=URL.createObjectURL(file);
       try{
         if(isPdf){
+          setStatus(`Carregando leitor de PDF: ${file.name}...`);
+          const pdfjs=await ensurePdfJs();
           setStatus(`Lendo PDF: ${file.name}...`);
           const bytes=await file.arrayBuffer();
-          // Desativa o worker externo: evita falhas de CORS/caminho do worker
-          // em sites estáticos, como o GitHub Pages.
-          const loadingTask=window.pdfjsLib.getDocument({
+          const loadingTask=pdfjs.getDocument({
             data:new Uint8Array(bytes),
-            disableWorker:true,
             isEvalSupported:false
           });
           const pdfDoc=await loadingTask.promise;

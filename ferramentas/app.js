@@ -762,18 +762,38 @@
   }
 
   async function addFiles(files){
-    const valid=[...files].filter(f=>/^image\/(png|jpeg)$/.test(f.type));
-    if(!valid.length){setStatus("Selecione arquivos PNG ou JPEG.");return;}
+    const valid=[...files].filter(f=>/^image\/(png|jpeg)$/.test(f.type)||f.type==="application/pdf"||/\.pdf$/i.test(f.name));
+    if(!valid.length){setStatus("Selecione arquivos PNG, JPEG ou PDF.");return;}
     const group=state.nextGroup;
     if(group>9){setStatus("Limite de 9 grupos atingido. Remova as imagens de um grupo antes de adicionar outro.",true);return;}
     let added=0;
     for(const file of valid){
       const url=URL.createObjectURL(file);
       try{
-        const image=new Image();
-        await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});
-        state.images.push({file,url,image,customW:0,customH:0,group,manualPage:state.pages[state.currentPage]?.manual??0,rotation:0,zoom:1,panX:0,panY:0}); if(!selectedItem) selectedItem=state.images[state.images.length-1]; added++;
-      }catch(e){URL.revokeObjectURL(url);}
+        if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
+          if(!window.pdfjsLib) throw new Error("O leitor de PDF não foi carregado.");
+          const bytes=await file.arrayBuffer();
+          const pdfDoc=await window.pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+          for(let pageNo=1;pageNo<=pdfDoc.numPages;pageNo++){
+            const pdfPage=await pdfDoc.getPage(pageNo);
+            const viewport=pdfPage.getViewport({scale:1.5});
+            const pageCanvas=document.createElement("canvas");
+            pageCanvas.width=Math.ceil(viewport.width);pageCanvas.height=Math.ceil(viewport.height);
+            await pdfPage.render({canvasContext:pageCanvas.getContext("2d"),viewport}).promise;
+            const image=new Image();
+            image.src=pageCanvas.toDataURL("image/png");
+            await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;});
+            const pageFile={name:`${file.name} • página ${pageNo}`,type:"application/pdf"};
+            state.images.push({file:pageFile,sourceFile:file,url:image.src,image,pdfBytes:bytes.slice(0),pdfPageIndex:pageNo-1,pdfPageWidth:pdfPage.view[2]-pdfPage.view[0],pdfPageHeight:pdfPage.view[3]-pdfPage.view[1],customW:0,customH:0,group,manualPage:state.pages[state.currentPage]?.manual??0,rotation:0,zoom:1,panX:0,panY:0});
+            if(!selectedItem) selectedItem=state.images[state.images.length-1];added++;
+          }
+          URL.revokeObjectURL(url);
+        }else{
+          const image=new Image();
+          await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});
+          state.images.push({file,url,image,customW:0,customH:0,group,manualPage:state.pages[state.currentPage]?.manual??0,rotation:0,zoom:1,panX:0,panY:0}); if(!selectedItem) selectedItem=state.images[state.images.length-1]; added++;
+        }
+      }catch(e){URL.revokeObjectURL(url);console.error(e);setStatus(`Não foi possível abrir ${file.name}: ${e.message||"arquivo inválido"}`,true);}
     }
     if(added) state.nextGroup=Math.min(10,group+1);
     renderGroupHeights();updatePreview();
@@ -878,45 +898,99 @@
       };
 
       if(format==="pdf"){
-        if(!window.jspdf?.jsPDF)throw new Error("Não foi possível carregar o gerador de PDF.");
-        const {jsPDF}=window.jspdf;
-        let pdf=null;
+        if(!window.PDFLib?.PDFDocument)throw new Error("Não foi possível carregar o gerador de PDF vetorial.");
+        const {PDFDocument,rgb}=window.PDFLib;
+        const pdf=await PDFDocument.create();
         const total=state.pages.length;
-        showDownloadProgress(2,"Preparando documento PDF...");
-        setStatus("Preparando PDF otimizado em 300 DPI...");
+        const embeddedCache=new Map();
+        showDownloadProgress(2,"Preparando PDF com conteúdo vetorial...");
+        setStatus("Montando PDF preservando os elementos vetoriais dos arquivos PDF importados...");
         await nextPaint();
 
         for(let index=0;index<total;index++){
           const page=state.pages[index];
           const [pw,ph]=sheetDimensions();
           const landscape=page.layout?.orientation==="landscape";
-          const w=(landscape?ph:pw)*10,h=(landscape?pw:ph)*10;
-          if(!pdf)pdf=new jsPDF({orientation:landscape?"landscape":"portrait",unit:"mm",format:[w,h],compress:true});
-          else pdf.addPage([w,h],landscape?"landscape":"portrait");
-
-          showDownloadProgress(5+(index/total)*78,`Renderizando página ${index+1} de ${total} em 300 DPI...`);
+          const pageW=(landscape?ph:pw)*72/2.54;
+          const pageH=(landscape?pw:ph)*72/2.54;
+          const outPage=pdf.addPage([pageW,pageH]);
+          showDownloadProgress(5+(index/total)*78,`Preparando página ${index+1} de ${total}...`);
           await nextPaint();
+
+          // A base raster mantém exatamente o resultado atual para imagens,
+          // recortes, rotações, linhas de corte e demais ajustes do aplicativo.
           const output=renderPageForExport(page,false);
-
-          showDownloadProgress(5+((index+.55)/total)*78,`Comprimindo página ${index+1} em JPEG de alta qualidade...`);
-          await nextPaint();
-          const jpegBlob=await canvasToBlob(output,"image/jpeg",0.95);
-          const data=await blobToDataURL(jpegBlob);
-          pdf.addImage(data,"JPEG",0,0,w,h,undefined,"FAST");
-
-          // Libera imediatamente os pixels temporários da página já incorporada.
+          const jpegBlob=await canvasToBlob(output,"image/jpeg",0.97);
+          const jpegBytes=new Uint8Array(await jpegBlob.arrayBuffer());
+          const baseImage=await pdf.embedJpg(jpegBytes);
+          outPage.drawImage(baseImage,{x:0,y:0,width:pageW,height:pageH});
           output.width=1;output.height=1;
+
+          // Para páginas PDF sem transformações individuais, substitui a
+          // representação raster pela página PDF original incorporada como vetor.
+          // Assim textos e traços do PDF de origem continuam nítidos em qualquer zoom.
+          const vectorItems=page.layout?.cxo || $("fit").checked ? [] : page.items.filter(item=>item.pdfBytes && item.zoom===1 && !item.rotation && !item.panX && !item.panY);
+          let boxes=[];
+          if(page.layout?.smart){
+            boxes=page.layout.placements.map(p=>({item:p.item,x:p.x,y:p.y,w:p.w,h:p.h}));
+          }else if(page.layout){
+            const l=page.layout,scale=72/2.54;
+            const x0=l.margin,y0=l.margin,cellW=l.cellW,cellH=l.cellH,gap=l.gap;
+            const gridW=l.cols*cellW+(l.cols-1)*gap,gridH=l.rows*cellH+(l.rows-1)*gap;
+            const startX=x0+((l.sw-2*l.margin)-gridW)/2;
+            const availableH=l.sh-2*l.margin;
+            const verticalOffset=gridH>availableH*.5?Math.max(0,(availableH-gridH)/2):0;
+            const startY=y0+verticalOffset;
+            page.items.forEach((item,i)=>{
+              const col=i%l.cols,row=Math.floor(i/l.cols);
+              const x=startX+col*(cellW+gap),y=startY+row*(cellH+gap);
+              const size=effectiveItemSize(item);
+              const w=size.w>0&&size.h>0?size.w:cellW;
+              const h=size.w>0&&size.h>0?size.h:cellH;
+              boxes.push({item,x:x+(cellW-w)/2,y:y+(cellH-h)/2,w,h,cellX:x,cellY:y,cellW,cellH});
+            });
+          }
+          for(const item of vectorItems){
+            const itemBoxes=boxes.filter(b=>b.item===item);
+            if(!itemBoxes.length)continue;
+            const cacheKey=item.sourceFile||item.file;
+            let embeddedPages=embeddedCache.get(cacheKey);
+            if(!embeddedPages){
+              const source=await PDFDocument.load(item.pdfBytes);
+              embeddedPages=await pdf.embedPdf(await source.save());
+              embeddedCache.set(cacheKey,embeddedPages);
+            }
+            const vectorPage=embeddedPages[item.pdfPageIndex];
+            if(!vectorPage)continue;
+            for(const box of itemBoxes){
+              const cellX=(box.cellX??box.x)*72/2.54;
+              const cellY=pageH-((box.cellY??box.y)+(box.cellH??box.h))*72/2.54;
+              const cellW=(box.cellW??box.w)*72/2.54;
+              const cellH=(box.cellH??box.h)*72/2.54;
+              const targetX=box.x*72/2.54;
+              const targetY=pageH-(box.y+box.h)*72/2.54;
+              const targetW=box.w*72/2.54,targetH=box.h*72/2.54;
+              const ratio=Math.min(targetW/vectorPage.width,targetH/vectorPage.height);
+              const drawW=vectorPage.width*ratio,drawH=vectorPage.height*ratio;
+              const drawX=targetX+(targetW-drawW)/2;
+              const drawY=targetY+(targetH-drawH)/2;
+              outPage.drawRectangle({x:cellX,y:cellY,width:cellW,height:cellH,color:rgb(1,1,1),borderWidth:0});
+              outPage.drawPage(vectorPage,{x:drawX,y:drawY,width:drawW,height:drawH});
+              if($("cutLines").checked){
+                outPage.drawRectangle({x:cellX,y:cellY,width:cellW,height:cellH,borderColor:rgb(.82,.83,.84),borderWidth:.35});
+              }
+            }
+          }
           showDownloadProgress(5+((index+1)/total)*78,`Página ${index+1} de ${total} processada.`);
           await nextPaint();
         }
-
-        showDownloadProgress(90,"Finalizando arquivo PDF...");
-        setStatus("Finalizando PDF otimizado...");
+        showDownloadProgress(90,"Finalizando PDF vetorial...");
+        setStatus("Finalizando documento PDF...");
         await nextPaint();
-        const pdfBlob=pdf.output("blob");
-        triggerBlobDownload(pdfBlob,`paperpel-${state.paper.toLowerCase()}-${total}-paginas.pdf`);
+        const pdfBytes=await pdf.save({useObjectStreams:true,addDefaultPage:false});
+        triggerBlobDownload(new Blob([pdfBytes],{type:"application/pdf"}),`paperpel-${state.paper.toLowerCase()}-${total}-paginas.pdf`);
         showDownloadProgress(100,"PDF pronto para baixar!");
-        setStatus(`PDF otimizado • JPEG 95% • ${total} página(s) • 300 DPI.`);
+        setStatus(`PDF gerado • páginas vetoriais originais preservadas quando possível • ${total} página(s).`);
         await nextPaint();
       }else{
         // PNG/JPG continuam exportando somente a página atualmente selecionada.

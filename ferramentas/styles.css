@@ -261,3 +261,32 @@ input[type=checkbox]{accent-color:#788fff}
   outline:2px solid #9eaeff;
   outline-offset:2px;
 }
+
+
+/* Novos controles individuais: quantidade e clareamento por imagem. */
+.item-quantity-control{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-top:5px;
+  color:#e2dfeb;
+  font-size:10px;
+}
+.item-quantity-control input{
+  width:54px;
+  min-width:54px;
+  padding:4px 5px;
+  border:1px solid #718cff;
+  border-radius:4px;
+  background:#24212e;
+  color:#fff;
+  font-size:11px;
+}
+.image-brightness-button{
+  min-width:82px;
+  font-size:11px;
+}
+.image-brightness-button[aria-pressed="true"]{
+  border-color:#9eaeff;
+  background:#3b456b;
+}

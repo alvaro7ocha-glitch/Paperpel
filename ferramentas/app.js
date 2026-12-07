@@ -136,7 +136,10 @@
 
   function setStatus(message, warning=false){ $("status").textContent = message; $("status").classList.toggle("warning",warning); }
   function cmText(n){ return (Math.round(n*100)/100).toLocaleString("pt-BR",{maximumFractionDigits:2})+" cm"; }
-  function totalCopies(){ return (pageItemsOverride ? pageItemsOverride.length : state.images.length * copiesCount()); }
+  function totalCopies(){
+    if(pageItemsOverride) return pageItemsOverride.length;
+    return state.images.reduce((sum,item)=>sum+Math.max(1,Math.min(500,parseInt(item.quantity,10)||1)),0)*copiesCount();
+  }
 
   function chooseGridLayout(){
     const count = totalCopies();
@@ -256,13 +259,14 @@
     const groups=[...new Set(state.images.map(item=>item.group||1))].sort((a,b)=>a-b);
     const groupItems=groups.map(group=>({
       group,
-      items:state.images.filter(item=>(item.group||1)===group).map(item=>{
+      items:state.images.filter(item=>(item.group||1)===group).flatMap(item=>{
         const ratio=item.image.naturalWidth/Math.max(1,item.image.naturalHeight);
         const chosen=effectiveItemSize(item);
         const h=chosen.h>0?chosen.h:(baseLayout.cellH||7);
         const w=chosen.w>0?chosen.w:h*ratio;
-        return {item,w,h};
-      }).filter(d=>d.w>0&&d.h>0)
+        const entry={item,w,h};
+        return w>0&&h>0?Array.from({length:Math.max(1,Math.min(500,parseInt(item.quantity,10)||1))},()=>entry):[];
+      })
     }));
 
     function makeRows(items,areaW){
@@ -398,11 +402,10 @@
       }
       if(y>margin+areaH) y=margin+areaH;
 
-      const requested=state.images.length*copies;
-      const firstOccurrenceCount=state.images.length;
+      const requested=state.images.reduce((sum,item)=>sum+Math.max(1,Math.min(500,parseInt(item.quantity,10)||1))*copies,0);
       const occurrenceCount=new Map();
       placements.forEach(p=>occurrenceCount.set(p.item,(occurrenceCount.get(p.item)||0)+1));
-      const requestedComplete=state.images.every(item=>(occurrenceCount.get(item)||0)>=copies);
+      const requestedComplete=state.images.every(item=>(occurrenceCount.get(item)||0)>=Math.max(1,Math.min(500,parseInt(item.quantity,10)||1))*copies);
       return {
         orientation,sw,sh,margin,gap,placements,
         capacity:placements.length,smart:true,requested,
@@ -424,7 +427,10 @@
     const copies=copiesCount();
     if(pageItemsOverride) return pageItemsOverride;
     const arr=[];
-    for(const item of state.images) for(let i=0;i<copies;i++) arr.push(item);
+    for(const item of state.images){
+      const quantity=Math.max(1,Math.min(500,parseInt(item.quantity,10)||1));
+      for(let i=0;i<quantity*copies;i++) arr.push(item);
+    }
     return arr;
   }
 
@@ -454,6 +460,7 @@
     target.beginPath();target.rect(x,y,w,h);target.clip();
     target.translate(centerX,centerY);
     target.rotate(rotation*Math.PI/180);
+    target.filter=item.brightness?"brightness(115%)":"none";
     target.drawImage(image,-drawW/2,-drawH/2,drawW,drawH);
     target.restore();
   }
@@ -531,6 +538,7 @@
       c.save();
       c.translate(centerX,centerY);
       c.rotate(rotation*Math.PI/180);
+      c.filter=item.brightness?"brightness(115%)":"none";
       c.drawImage(item.image,-drawW/2,-drawH/2,drawW,drawH);
       c.restore();
       c.restore();
@@ -573,7 +581,10 @@
     for(let manual=0;manual<state.manualPages;manual++){
       const originals=state.images.filter(item=>(item.manualPage||0)===manual);
       const pending=[];
-      for(const item of originals) for(let i=0;i<copies;i++) pending.push(item);
+      for(const item of originals){
+        const quantity=Math.max(1,Math.min(500,parseInt(item.quantity,10)||1));
+        for(let i=0;i<quantity*copies;i++) pending.push(item);
+      }
       if(!pending.length){pages.push({items:[],layout:null,manual});continue;}
       let offset=0,guard=0;
       while(offset<pending.length && guard++<2000){
@@ -651,7 +662,7 @@
     // Conteúdo fora da folha será recortado pelos limites da página na exportação.
     // Não bloqueamos o download: o usuário decide se o enquadramento está aceitável.
     $("download").disabled=!state.images.length;
-    setStatus(page.oversized?"Atenção: parte do conteúdo ultrapassa a folha e será cortada na exportação. Você ainda pode baixar.":`${state.pages.length} página(s) • ${state.images.length*copiesCount()} imagens ao todo`,page.oversized);
+    setStatus(page.oversized?"Atenção: parte do conteúdo ultrapassa a folha e será cortada na exportação. Você ainda pode baixar.":`${state.pages.length} página(s) • ${totalCopies()} imagens ao todo`,page.oversized);
   }
 
   function renderFileList(){
@@ -731,6 +742,29 @@
       item.zoom=item.zoom??1;
       item.panX=item.panX||0;
       item.panY=item.panY||0;
+      item.quantity=Math.max(1,Math.min(500,parseInt(item.quantity,10)||1));
+      item.brightness=!!item.brightness;
+
+      const quantityRow=document.createElement("label");
+      quantityRow.className="item-quantity-control";
+      const quantityCaption=document.createElement("span");
+      quantityCaption.textContent="Quantidade:";
+      const quantityInput=document.createElement("input");
+      quantityInput.type="number";
+      quantityInput.min="1";
+      quantityInput.max="500";
+      quantityInput.step="1";
+      quantityInput.value=String(item.quantity);
+      quantityInput.tabIndex=-1;
+      quantityInput.setAttribute("aria-label",`Quantidade individual de ${item.file.name}`);
+      quantityInput.addEventListener("change",()=>{
+        item.quantity=Math.max(1,Math.min(500,parseInt(quantityInput.value,10)||1));
+        quantityInput.value=String(item.quantity);
+        updatePreview();
+      });
+      quantityRow.append(quantityCaption,quantityInput);
+      meta.append(quantityRow);
+
       const edit=document.createElement("div");
       edit.className="cxo-image-controls image-position-controls";
 
@@ -769,6 +803,20 @@
         makeButton("↓","Mover para baixo",()=>move(0,2)),
         makeButton("→","Mover para a direita",()=>move(2,0))
       );
+      const brightenButton=makeButton(
+        item.brightness?"☀ Normal":"☀ +15%",
+        item.brightness?"Restaurar brilho original":"Clarear imagem em 15%",
+        ()=>{item.brightness=!item.brightness;}
+      );
+      brightenButton.classList.add("image-brightness-button");
+      brightenButton.setAttribute("aria-pressed",String(item.brightness));
+      brightenButton.addEventListener("click",()=>{
+        brightenButton.textContent=item.brightness?"☀ Normal":"☀ +15%";
+        brightenButton.title=item.brightness?"Restaurar brilho original":"Clarear imagem em 15%";
+        brightenButton.setAttribute("aria-pressed",String(item.brightness));
+      });
+      edit.append(brightenButton);
+
       if(state.paper==="CXSÓ"){
         const rotate=makeButton("↻","Girar 90°",()=>{
           item.rotation=(item.rotation+90)%360;
@@ -1019,7 +1067,7 @@
           // Para páginas PDF sem transformações individuais, substitui a
           // representação raster pela página PDF original incorporada como vetor.
           // Assim textos e traços do PDF de origem continuam nítidos em qualquer zoom.
-          const vectorItems=page.layout?.cxo || $("fit").checked ? [] : page.items.filter(item=>item.pdfBytes && item.zoom===1 && !item.rotation && !item.panX && !item.panY);
+          const vectorItems=page.layout?.cxo || $("fit").checked ? [] : page.items.filter(item=>item.pdfBytes && !item.brightness && item.zoom===1 && !item.rotation && !item.panX && !item.panY);
           let boxes=[];
           if(page.layout?.smart){
             boxes=page.layout.placements.map(p=>({item:p.item,x:p.x,y:p.y,w:p.w,h:p.h}));

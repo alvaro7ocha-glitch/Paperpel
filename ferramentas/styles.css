@@ -290,3 +290,39 @@ input[type=checkbox]{accent-color:#788fff}
   border-color:#9eaeff;
   background:#3b456b;
 }
+
+
+/* Ajustes solicitados: dimensões X/Y mais confortáveis e controles de acabamento. */
+.group-axes-row .group-axis-field input,
+.group-axis-field input{
+  width:72px!important;
+  min-width:72px;
+  max-width:72px;
+  padding:6px 7px;
+  font-size:13px;
+  text-align:left;
+}
+.global-margin-control{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:2px 3px 0;
+  color:#e2dfeb;
+  font-size:11px;
+}
+.global-margin-control input{
+  width:76px;
+  min-width:76px;
+  padding:6px 7px;
+  border:1px solid #718cff;
+  border-radius:4px;
+  background:#24212e;
+  color:#fff;
+  font-size:12px;
+}
+.global-margin-control small{
+  color:#aaa6b7;
+  font-size:10px;
+}
+#threeByFourLabel[hidden]{display:none!important}

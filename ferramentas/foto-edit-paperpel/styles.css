@@ -29,3 +29,10 @@
 .fit-all-toggle{display:flex;align-items:center;gap:8px;margin:10px 2px 2px;padding:10px 11px;border:1px solid #514b60;border-radius:8px;background:#302c3b;color:#f5f3fb;font-size:12px;cursor:pointer}
 .fit-all-toggle input{accent-color:#8290ff;width:15px;height:15px;margin:0}
 .fit-all-toggle:has(input:disabled){opacity:.55;cursor:not-allowed}
+
+/* Controles individuais por imagem */
+.brightness-control{display:grid!important;grid-template-columns:auto minmax(65px,1fr) 30px;align-items:center;gap:6px;width:100%;margin-top:5px}
+.brightness-control input[type=range]{width:100%;min-width:45px;accent-color:#8290ff}
+.brightness-control span{font-variant-numeric:tabular-nums;text-align:right;color:#aaa4ba}
+
+.file-controls .brightness-control{display:grid!important;grid-template-columns:auto minmax(65px,1fr) 30px;align-items:center;gap:6px;width:100%;margin-top:5px}

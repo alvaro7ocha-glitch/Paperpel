@@ -42,39 +42,45 @@
   list.innerHTML='';
   state.items.forEach((item,i)=>{
    const row=document.createElement('div');row.className='file-row'+(state.selectedIndex===i?' selected':'');row.tabIndex=0;row.setAttribute('aria-label',`Selecionar ${item.name}`);
-   const select=()=>{state.selectedIndex=i;list.querySelectorAll('.file-row').forEach((el,index)=>el.classList.toggle('selected',index===i));};
+   const select=()=>{
+    const previous=state.selectedIndex;
+    if(previous!==i){
+     if(previous>=0&&list.children[previous])list.children[previous].classList.remove('selected');
+     row.classList.add('selected');
+     state.selectedIndex=i;
+    }else row.classList.add('selected');
+   };
    row.addEventListener('focusin',select);
    row.addEventListener('click',e=>{if(e.target.closest('button,input,label'))return;select()});
    row.addEventListener('keydown',e=>{
     if(e.key==='Enter'||e.key===' '){e.preventDefault();select();return;}
-    // Ao pressionar Tab na última foto da página, avança para a primeira da próxima.
-    if(e.key==='Tab'&&!e.shiftKey){
-     const plan=pagePlan();
-     const getPageItems=page=>plan.circle?page.items:page;
-     let currentPage=state.page;
-     let pageItems=getPageItems(plan.pages[currentPage]||[]);
-     let pageIndexes=[...new Set(pageItems.filter(Boolean).map(photo=>state.items.indexOf(photo)).filter(index=>index>=0))];
-     // Se a página visual atual não contiver esta imagem, localiza a página correspondente.
-     if(!pageIndexes.includes(i)){
-      currentPage=plan.pages.findIndex(page=>getPageItems(page).some(photo=>photo===item));
-      if(currentPage<0)return;
-      pageItems=getPageItems(plan.pages[currentPage]||[]);
-      pageIndexes=[...new Set(pageItems.filter(Boolean).map(photo=>state.items.indexOf(photo)).filter(index=>index>=0))];
-     }
-     if(pageIndexes.length&&pageIndexes[pageIndexes.length-1]===i&&currentPage<plan.pages.length-1){
-      const nextPageItems=getPageItems(plan.pages[currentPage+1]||[]);
-      const nextIndex=nextPageItems.map(photo=>state.items.indexOf(photo)).find(index=>index>=0);
-      if(nextIndex!==undefined){
-       e.preventDefault();
-       state.page=currentPage+1;
-       state.selectedIndex=nextIndex;
-       renderPage(preview,state.page,false);
-       updateNav();
-       const nextRow=list.children[nextIndex];
-       if(nextRow){nextRow.focus();nextRow.scrollIntoView({block:'nearest'});}
-      }
-     }
+    // Só calcula a passagem de página quando a foto focada é a última da página atual.
+    if(e.key!=='Tab'||e.shiftKey)return;
+    const currentPage=state.pages[state.page];
+    if(!currentPage)return;
+    const currentItems=Array.isArray(currentPage)?currentPage:currentPage.items;
+    const lastItem=[...currentItems].reverse().find(Boolean);
+    if(lastItem!==item||state.page>=state.pages.length-1)return;
+    const nextPage=state.pages[state.page+1];
+    const nextItems=Array.isArray(nextPage)?nextPage:nextPage.items;
+    const nextItem=nextItems.find(Boolean);
+    if(!nextItem)return;
+    const nextIndex=state.items.indexOf(nextItem);
+    if(nextIndex<0)return;
+    e.preventDefault();
+    state.page++;
+    state.selectedIndex=nextIndex;
+    const previousRow=list.children[i];
+    if(previousRow)previousRow.classList.remove('selected');
+    const nextRow=list.children[nextIndex];
+    if(nextRow){
+     nextRow.classList.add('selected');
+     nextRow.focus();
+     nextRow.scrollIntoView({block:'nearest'});
     }
+    // A folha só é redesenhada quando realmente muda de página.
+    renderPage(preview,state.page,false);
+    updateNav();
    });
    const img=document.createElement('img');img.className='thumb';img.src=item.url;img.addEventListener('click',select);
    const info=document.createElement('div');info.className='file-info';const name=document.createElement('span');name.className='filename';name.textContent=item.name;

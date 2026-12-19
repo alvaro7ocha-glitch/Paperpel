@@ -41,6 +41,11 @@
   function isCircularCut(){
     return $("circleCut")?.checked;
   }
+
+  function syncSpecialOptions(){
+    const label=$("threeByFourLabel");
+    if(label) label.hidden = state.paper !== "10x15";
+  }
   function traceItemShape(target,x,y,w,h,circular=false){
     target.beginPath();
     if(circular){
@@ -982,6 +987,12 @@
 
   $("fileInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});
   ["copies","fit","cutLines"].forEach(id=>$(id).addEventListener("input",schedulePreview));
+
+  ["threeByFour","circleCut","globalMargin"].forEach(id=>{
+    $(id).addEventListener("input",schedulePreview);
+    $(id).addEventListener("change",schedulePreview);
+  });
+  syncSpecialOptions();
   $("smartFill").addEventListener("change",schedulePreview);
   $("smartFill").addEventListener("input",schedulePreview);
   $("adjustGroups").addEventListener("change",()=>{
@@ -991,6 +1002,7 @@
   document.querySelectorAll(".paper-tab").forEach(btn=>btn.addEventListener("click",()=>{
     state.paper=btn.dataset.paper;
     document.querySelectorAll(".paper-tab").forEach(b=>b.classList.toggle("active",b===btn));
+    syncSpecialOptions();
     renderFileList();
     updatePreview();
   }));

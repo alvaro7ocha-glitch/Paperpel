@@ -45,7 +45,37 @@
    const select=()=>{state.selectedIndex=i;list.querySelectorAll('.file-row').forEach((el,index)=>el.classList.toggle('selected',index===i));};
    row.addEventListener('focusin',select);
    row.addEventListener('click',e=>{if(e.target.closest('button,input,label'))return;select()});
-   row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select()}});
+   row.addEventListener('keydown',e=>{
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();select();return;}
+    // Ao pressionar Tab na última foto da página, avança para a primeira da próxima.
+    if(e.key==='Tab'&&!e.shiftKey){
+     const plan=pagePlan();
+     const getPageItems=page=>plan.circle?page.items:page;
+     let currentPage=state.page;
+     let pageItems=getPageItems(plan.pages[currentPage]||[]);
+     let pageIndexes=[...new Set(pageItems.filter(Boolean).map(photo=>state.items.indexOf(photo)).filter(index=>index>=0))];
+     // Se a página visual atual não contiver esta imagem, localiza a página correspondente.
+     if(!pageIndexes.includes(i)){
+      currentPage=plan.pages.findIndex(page=>getPageItems(page).some(photo=>photo===item));
+      if(currentPage<0)return;
+      pageItems=getPageItems(plan.pages[currentPage]||[]);
+      pageIndexes=[...new Set(pageItems.filter(Boolean).map(photo=>state.items.indexOf(photo)).filter(index=>index>=0))];
+     }
+     if(pageIndexes.length&&pageIndexes[pageIndexes.length-1]===i&&currentPage<plan.pages.length-1){
+      const nextPageItems=getPageItems(plan.pages[currentPage+1]||[]);
+      const nextIndex=nextPageItems.map(photo=>state.items.indexOf(photo)).find(index=>index>=0);
+      if(nextIndex!==undefined){
+       e.preventDefault();
+       state.page=currentPage+1;
+       state.selectedIndex=nextIndex;
+       renderPage(preview,state.page,false);
+       updateNav();
+       const nextRow=list.children[nextIndex];
+       if(nextRow){nextRow.focus();nextRow.scrollIntoView({block:'nearest'});}
+      }
+     }
+    }
+   });
    const img=document.createElement('img');img.className='thumb';img.src=item.url;img.addEventListener('click',select);
    const info=document.createElement('div');info.className='file-info';const name=document.createElement('span');name.className='filename';name.textContent=item.name;
    const controls=document.createElement('div');controls.className='file-controls';

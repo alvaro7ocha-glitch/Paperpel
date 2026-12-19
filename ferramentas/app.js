@@ -31,31 +31,6 @@
   let pageItemsOverride=null;
   let pageCopiesOverride=null;
   function copiesCount(){ return pageCopiesOverride ?? Math.max(1,Math.min(500,parseInt($("copies").value,10)||1)); }
-  function globalMarginAdjustment(){
-    const value=parseFloat($("globalMargin")?.value);
-    return Number.isFinite(value)?Math.max(-5,Math.min(10,value)):0;
-  }
-  function isThreeByFourMode(){
-    return state.paper==="10x15" && $("threeByFour")?.checked;
-  }
-  function isCircularCut(){
-    return $("circleCut")?.checked;
-  }
-
-  function syncSpecialOptions(){
-    const label=$("threeByFourLabel");
-    if(label) label.hidden = state.paper !== "10x15";
-  }
-  function traceItemShape(target,x,y,w,h,circular=false){
-    target.beginPath();
-    if(circular){
-      const diameter=Math.min(w,h),r=diameter/2;
-      target.arc(x+w/2,y+h/2,r,0,Math.PI*2);
-    }else{
-      target.rect(x,y,w,h);
-    }
-    target.closePath();
-  }
   function sheetDimensions(){
     if(state.paper==="CXSÓ") return totalCopies()<=12 ? paperSizes.A4 : paperSizes.SRA3;
     return paperSizes[state.paper];
@@ -179,14 +154,6 @@
     const cut = $("cutLines").checked;
     const gap = cut ? 0 : 0.5;
     const margin = state.paper === "10x15" ? 0.2 : (state.paper==="CXSÓ"?0.5:1);
-    if(isThreeByFourMode()){
-      const [pw,ph]=paperSizes["10x15"];
-      return {
-        orientation:"portrait",sw:pw,sh:ph,cols:3,rows:3,
-        cellW:3,cellH:4,gap:0.2,margin:0.2,
-        passport3x4:true,capacity:9,overflow:count>9
-      };
-    }
     const customItems = state.images.filter(item => {
       const size=effectiveItemSize(item); return size.w>0 && size.h>0;
     });
@@ -279,7 +246,7 @@
   }
 
   function chooseLayout(){
-    if(state.paper==="CXSÓ" || isThreeByFourMode()) return chooseGridLayout();
+    if(state.paper==="CXSÓ") return chooseGridLayout();
     if(!$("smartFill").checked) return chooseGridLayout();
 
     const [pw,ph]=sheetDimensions();
@@ -508,21 +475,11 @@
     targetCanvas.height=Math.round(sheetH*scale);
     const c=targetCanvas.getContext("2d");
     if(!transparent){c.fillStyle="#ffffff"; c.fillRect(0,0,targetCanvas.width,targetCanvas.height);}
-    const marginBase=Number.isFinite(layout.margin)?layout.margin:0;
-    const marginDelta=globalMarginAdjustment();
-    if(marginDelta!==0){
-      const factorW=(sheetW-2*(marginBase+marginDelta))/Math.max(0.1,sheetW-2*marginBase);
-      const factorH=(sheetH-2*(marginBase+marginDelta))/Math.max(0.1,sheetH-2*marginBase);
-      const marginScale=Math.max(0.1,Math.min(3,factorW,factorH));
-      c.translate(targetCanvas.width/2,targetCanvas.height/2);
-      c.scale(marginScale,marginScale);
-      c.translate(-targetCanvas.width/2,-targetCanvas.height/2);
-    }
     const images=makeOrderedCopies();
     if(layout.smart){
       layout.placements.forEach(p=>{
         const x=p.x*scale,y=p.y*scale,w=p.w*scale,h=p.h*scale;
-        c.save();traceItemShape(c,x,y,w,h,isCircularCut());c.clip();
+        c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
         const groupSize=state.groupSizes[p.item.group]||{};
         const containGroupFrame=$("adjustGroups").checked&&groupSize.w>0&&groupSize.h>0;
         drawAdjustedImage(c,p.item.image,x,y,w,h,p.item,containGroupFrame?false:$("fit").checked);
@@ -530,10 +487,7 @@
       });
       if($("cutLines").checked){
         c.save();c.strokeStyle="#D2D3D5";c.lineWidth=Math.max(forExport?0.35:0.6,0.008*scale);
-        layout.placements.forEach(p=>{
-          const x=p.x*scale,y=p.y*scale,w=p.w*scale,h=p.h*scale;
-          traceItemShape(c,x,y,w,h,isCircularCut());c.stroke();
-        });
+        layout.placements.forEach(p=>{const x=p.x*scale,y=p.y*scale,w=p.w*scale,h=p.h*scale;c.strokeRect(x,y,w,h);});
         c.restore();
       }
       return;
@@ -850,8 +804,8 @@
         makeButton("→","Mover para a direita",()=>move(2,0))
       );
       const brightenButton=makeButton(
-        item.brightness?"☀ Padrão":"☀ Clarear +15%",
-        item.brightness?"Voltar ao padrão":"Clarear imagem em 15%",
+        item.brightness?"☀ Normal":"☀ +15%",
+        item.brightness?"Restaurar brilho original":"Clarear imagem em 15%",
         ()=>{item.brightness=!item.brightness;}
       );
       brightenButton.classList.add("image-brightness-button");
@@ -863,10 +817,12 @@
       });
       edit.append(brightenButton);
 
-      const rotate=makeButton("↻","Girar 90°",()=>{
-        item.rotation=(item.rotation+90)%360;
-      },"cxo-rotate");
-      edit.append(rotate);
+      if(state.paper==="CXSÓ"){
+        const rotate=makeButton("↻","Girar 90°",()=>{
+          item.rotation=(item.rotation+90)%360;
+        },"cxo-rotate");
+        edit.append(rotate);
+      }
       meta.append(edit);
       row.addEventListener("click",()=>{selectedItem=item;updateSelectedRows();});
       img.addEventListener("click",event=>{event.stopPropagation();selectedItem=item;updateSelectedRows();});
@@ -987,12 +943,6 @@
 
   $("fileInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});
   ["copies","fit","cutLines"].forEach(id=>$(id).addEventListener("input",schedulePreview));
-
-  ["threeByFour","circleCut","globalMargin"].forEach(id=>{
-    $(id).addEventListener("input",schedulePreview);
-    $(id).addEventListener("change",schedulePreview);
-  });
-  syncSpecialOptions();
   $("smartFill").addEventListener("change",schedulePreview);
   $("smartFill").addEventListener("input",schedulePreview);
   $("adjustGroups").addEventListener("change",()=>{
@@ -1002,7 +952,6 @@
   document.querySelectorAll(".paper-tab").forEach(btn=>btn.addEventListener("click",()=>{
     state.paper=btn.dataset.paper;
     document.querySelectorAll(".paper-tab").forEach(b=>b.classList.toggle("active",b===btn));
-    syncSpecialOptions();
     renderFileList();
     updatePreview();
   }));

@@ -55,11 +55,31 @@
    row.addEventListener('click',e=>{if(e.target.closest('button,input,label'))return;select()});
    row.addEventListener('keydown',e=>{
     if(e.key==='Enter'||e.key===' '){e.preventDefault();select();return;}
-    // Só calcula a passagem de página quando a foto focada é a última da página atual.
-    if(e.key!=='Tab'||e.shiftKey)return;
+    if(e.key!=='Tab')return;
     const currentPage=state.pages[state.page];
     if(!currentPage)return;
     const currentItems=Array.isArray(currentPage)?currentPage:currentPage.items;
+    if(e.shiftKey){
+     // Shift+Tab na primeira foto retorna à última foto da página anterior.
+     const firstItem=currentItems.find(Boolean);
+     if(firstItem!==item||state.page<=0)return;
+     const previousPage=state.pages[state.page-1];
+     const previousItems=Array.isArray(previousPage)?previousPage:previousPage.items;
+     const previousItem=[...previousItems].reverse().find(Boolean);
+     if(!previousItem)return;
+     const previousIndex=state.items.indexOf(previousItem);
+     if(previousIndex<0)return;
+     e.preventDefault();
+     state.page--;
+     if(list.children[i])list.children[i].classList.remove('selected');
+     state.selectedIndex=previousIndex;
+     const previousRow=list.children[previousIndex];
+     if(previousRow){previousRow.classList.add('selected');previousRow.focus();previousRow.scrollIntoView({block:'nearest'});}
+     renderPage(preview,state.page,false);
+     updateNav();
+     return;
+    }
+    // Tab na última foto avança para a primeira foto da próxima página.
     const lastItem=[...currentItems].reverse().find(Boolean);
     if(lastItem!==item||state.page>=state.pages.length-1)return;
     const nextPage=state.pages[state.page+1];
@@ -70,16 +90,10 @@
     if(nextIndex<0)return;
     e.preventDefault();
     state.page++;
+    if(list.children[i])list.children[i].classList.remove('selected');
     state.selectedIndex=nextIndex;
-    const previousRow=list.children[i];
-    if(previousRow)previousRow.classList.remove('selected');
     const nextRow=list.children[nextIndex];
-    if(nextRow){
-     nextRow.classList.add('selected');
-     nextRow.focus();
-     nextRow.scrollIntoView({block:'nearest'});
-    }
-    // A folha só é redesenhada quando realmente muda de página.
+    if(nextRow){nextRow.classList.add('selected');nextRow.focus();nextRow.scrollIntoView({block:'nearest'});}
     renderPage(preview,state.page,false);
     updateNav();
    });
@@ -197,7 +211,7 @@
     c.save();c.beginPath();c.arc(cx,cy,rad,0,Math.PI*2);c.closePath();c.clip();
     if(item&&item.image){const back=pageData.side==='back'&&plan.natal,src=enhanceImage(item.image),imageDiameter=d,factor=Math.max((imageDiameter*scale)/src.width,(imageDiameter*scale)/src.height),zoom=Math.max(.5,Math.min(3,itemValue(item,'zoom',back))),dw=src.width*factor*zoom,dh=src.height*factor*zoom;c.save();c.translate(cx+itemValue(item,'panX',back)*rad/50,cy+itemValue(item,'panY',back)*rad/50);c.rotate(itemValue(item,'rotation',back)*Math.PI/180);c.drawImage(src,-dw/2,-dh/2,dw,dh);c.restore();const bright=Math.max(0,Math.min(40,Number(itemValue(item,'brightness',back))||0));if(bright){c.fillStyle=`rgba(255,255,255,${bright/100})`;c.fillRect(cx-rad,cy-rad,rad*2,rad*2);}}
     else {c.fillStyle='#fff';c.fillRect(cx-rad,cy-rad,rad*2,rad*2);if(plan.natal&&natalIcon.complete&&natalIcon.naturalWidth){const size=rad*1.18;c.drawImage(natalIcon,cx-size/2,cy-size/2,size,size);}}
-    c.restore();if(item&&(state.showGuideGlobal||item.showPhotoGuide)){c.save();c.beginPath();c.arc(cx,cy,rad,0,Math.PI*2);c.strokeStyle='#c6c7c9';c.lineWidth=Math.max(1,scale*.012);c.stroke();c.restore();}if(item&&item===state.items[state.selectedIndex]&&!high){c.save();c.beginPath();c.arc(cx,cy,rad+Math.max(2,scale*.08),0,Math.PI*2);c.strokeStyle='#ff9f2e';c.lineWidth=Math.max(3,scale*.06);c.setLineDash([Math.max(5,scale*.14),Math.max(3,scale*.07)]);c.stroke();c.restore();}
+    c.restore();if(item&&(state.showGuideGlobal||item.showPhotoGuide)){c.save();c.beginPath();c.arc(cx,cy,rad,0,Math.PI*2);c.strokeStyle='#d0d1d3';c.lineWidth=Math.max(1,scale*.012);c.stroke();c.restore();}if(item&&item===state.items[state.selectedIndex]&&!high){c.save();c.beginPath();c.arc(cx,cy,rad+Math.max(2,scale*.08),0,Math.PI*2);c.strokeStyle='#d0d1d3';c.lineWidth=Math.max(3,scale*.06);c.setLineDash([Math.max(5,scale*.14),Math.max(3,scale*.07)]);c.stroke();c.restore();}
    }return;
   }
   const cardW=plan.s.w,cardH=plan.s.h,rowsUsed=plan.rows,gridW=plan.cols*cardW+(plan.cols-1)*plan.gap,gridH=rowsUsed*cardH+(rowsUsed-1)*plan.gap;const startX=(plan.pw-gridW)/2,startY=plan.mini6?plan.margin:(plan.ph-gridH)/2;for(let i=0;i<plan.cap;i++){const r=Math.floor(i/plan.cols),col=i%plan.cols;const x=(startX+col*(cardW+plan.gap))*scale,y=(startY+r*(cardH+plan.gap))*scale;drawCard(c,items[i]||null,i+pageIndex*plan.cap,plan,x,y,!high&&items[i]===state.items[state.selectedIndex]);}

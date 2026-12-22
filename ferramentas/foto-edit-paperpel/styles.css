@@ -36,3 +36,7 @@
 .brightness-control span{font-variant-numeric:tabular-nums;text-align:right;color:#aaa4ba}
 
 .file-controls .brightness-control{display:grid!important;grid-template-columns:auto minmax(65px,1fr) 30px;align-items:center;gap:6px;width:100%;margin-top:5px}
+
+/* Linha de contorno global */
+.guide-global-toggle{border-color:#667fff;background:#38344a}
+.guide-global-toggle input{width:15px;height:15px;margin:0}

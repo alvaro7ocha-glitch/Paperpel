@@ -37,6 +37,6 @@
 
 .file-controls .brightness-control{display:grid!important;grid-template-columns:auto minmax(65px,1fr) 30px;align-items:center;gap:6px;width:100%;margin-top:5px}
 
-/* Linha de contorno global */
-.guide-global-toggle{border-color:#667fff;background:#38344a}
-.guide-global-toggle input{width:15px;height:15px;margin:0}
+/* Controles globais: padrão neutro; azul somente quando ativado */
+.fit-all-toggle:has(input:checked){border-color:#667fff;background:#38344a;box-shadow:0 0 0 1px #667fff22}
+.fit-all-toggle input{width:15px;height:15px;margin:0}
